@@ -218,7 +218,7 @@ async function summonStory() {
   state.shownBeats = 0;
   state.choices = [];
   stopReading();
-  scheduleScream();
+  scheduleScreams();
 
   try {
     const story = await fetchStory();
@@ -368,39 +368,72 @@ function playThunder() {
    Ghosts drift across the screen IN FRONT of the panels (z-index 65,
    pointer-events: none on the layer and on every ghost) so they are
    OBVIOUS on the phone — the first version hid them behind the panels
-   and nobody could see them. The scream is a REAL recorded scream —
-   the Wilhelm scream, CC0 public domain (static/scream.mp3), amplified
-   so it is clearly heard on a phone speaker. Browsers only allow sound
-   after a user gesture, so the audio is primed on the FIRST tap
-   anywhere on the page (not just on Summon) and the scream fires ONCE
-   per story, 3–8 s after the summon, out of nowhere, together with one
-   big ghost crossing and a short red flash. If the audio fails to load
-   or play, the visual scare still happens and the page never breaks. */
+   and nobody could see them. The scream is a REAL recorded wail —
+   La Llorona, a woman's voice crying "¡Ay, mis hijos!" (static/
+   scream.mp3), from a Creative Commons video on YouTube, trimmed and
+   amplified so it is clearly heard on a phone speaker. Browsers only
+   let sound START inside a user gesture, so the audio is primed MUTED
+   and LOOPING on the first tap anywhere on the page (muted play is
+   always allowed) and the wail fires 3 TIMES per story — first sudden
+   at 3–8 s after the summon, then twice more later — out of nowhere,
+   together with a ghost crossing and a short red flash. Each wail is
+   just the loop being unmuted for a moment: no play() call outside a
+   gesture, so the browser cannot refuse it. If the audio fails to
+   load, the visual scare still happens and the page never breaks.
+   Plus BURSTS of tiny faint ghosts (28–56 px, peak opacity ~0.45):
+   3–6 at a time every 10–16 s, popping up one after another
+   ("pum, pum, pum") — many little ones, pretty, never in the way.
+   Some of them don't cross: they PEEK in from an edge or a corner,
+   peek for a moment, then slide back out. */
 
-let screamTimer = null;
-let screamUsed = false;
-let screamUnlocked = false;
-let screamUnlockPromise = null;
+let screamTimers = [];
+let screamsFired = 0;
+const SCREAMS_PER_STORY = 3;
+
+// Never more than ~8 ghosts alive at once: the phone stays smooth
+// even when a burst and an ambient ghost overlap.
+const MAX_GHOSTS_ALIVE = 8;
 
 function spawnGhost(options) {
   const big = options && options.big;
+  const tiny = options && options.tiny;
+  const peek = options && options.peek;
   const layer = $("ghosts");
   if (!layer) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (layer.querySelectorAll(".ghost").length >= MAX_GHOSTS_ALIVE) return;
   const ghost = document.createElement("span");
-  ghost.className = "ghost" + (big ? " ghost-scream" : "");
+  ghost.className = "ghost" + (big ? " ghost-scream" : tiny ? " ghost-tiny" : "");
   const small = window.innerWidth < 600;
   // Big and obvious on the phone: 100–160 px (was 56–84 px).
-  const min = small ? 100 : 110;
-  const max = small ? 160 : 190;
+  // Tiny burst ghosts: 28–56 px, faint, quick.
+  const min = tiny ? 28 : small ? 100 : 110;
+  const max = tiny ? 56 : small ? 160 : 190;
   const size = big ? Math.round(Math.min(max * 1.5, 260)) : Math.round(min + Math.random() * (max - min));
   ghost.style.width = size + "px";
   ghost.style.height = Math.round(size * 1.2) + "px";
-  // Wide band (5–50% of the screen) so they cross OVER the panels too.
-  ghost.style.top = (big ? 8 + Math.random() * 22 : 5 + Math.random() * 45).toFixed(1) + "%";
   const rtl = Math.random() < 0.35;
-  const dur = big ? 5 + Math.random() : 9 + Math.random() * 6;
-  ghost.style.animationName = rtl ? "ghost-fly-rtl" : "ghost-fly-ltr";
+  let dur;
+  if (peek) {
+    // Peekers slide in from a random edge or corner, peek a moment,
+    // then slide back out — they never cross the middle of the screen.
+    const edge = ["left", "right", "top", "bottom"][Math.floor(Math.random() * 4)];
+    if (edge === "left" || edge === "right") {
+      ghost.style.top = (15 + Math.random() * 60).toFixed(1) + "%";
+      ghost.style[edge] = "0px";
+    } else {
+      ghost.style.left = (10 + Math.random() * 70).toFixed(1) + "%";
+      ghost.style[edge] = "0px";
+    }
+    ghost.style.animationName = "ghost-peek-" + edge;
+    dur = 4 + Math.random() * 2;
+  } else {
+    // Wide band (5–50% of the screen) so they cross OVER the panels too.
+    ghost.style.top = (big ? 8 + Math.random() * 22 : 5 + Math.random() * 45).toFixed(1) + "%";
+    dur = big ? 5 + Math.random() : tiny ? 6 + Math.random() * 4 : 9 + Math.random() * 6;
+    const base = tiny ? "ghost-fly-tiny-" : "ghost-fly-";
+    ghost.style.animationName = rtl ? base + "rtl" : base + "ltr";
+  }
   ghost.style.animationDuration = dur.toFixed(1) + "s";
   ghost.addEventListener("animationend", () => ghost.remove());
   layer.appendChild(ghost);
@@ -416,66 +449,110 @@ function scheduleGhosts() {
   setTimeout(next, 2000 + Math.random() * 2000);
 }
 
-async function doUnlockScreamAudio() {
-  // Prime the <audio> inside a user gesture so the delayed scream is
-  // allowed to play. We WAIT for play() to resolve before pausing:
-  // pausing a still-pending play can leave mobile Chrome refusing the
-  // next play — that is why the scream stayed silent on some phones.
-  try {
-    const audio = $("scream-audio");
-    if (!audio) return;
-    const p = audio.play();
-    if (p && p.then) await p;
-    audio.pause();
-    audio.currentTime = 0;
-    screamUnlocked = true;
-  } catch (err) { /* sound is a garnish, not the meal */ }
-}
-
-function unlockScreamAudio() {
-  // One shared attempt: concurrent calls reuse the same promise
-  // instead of racing two play() calls on the same element.
-  if (screamUnlocked) return Promise.resolve();
-  if (!screamUnlockPromise) screamUnlockPromise = doUnlockScreamAudio();
-  return screamUnlockPromise;
-}
-
-function tryPlayScream(attempt) {
-  const audio = $("scream-audio");
-  if (!audio) return;
-  audio.currentTime = 0;
-  audio.volume = 1.0;
-  const p = audio.play();
-  if (p && p.catch) {
-    // If the browser still refuses (unlock lost), try once more a
-    // second later instead of giving up silently.
-    p.catch(() => { if (attempt < 1) setTimeout(() => tryPlayScream(attempt + 1), 1000); });
+// Bursts: every 10–16 s several TINY faint ghosts pop up at once,
+// one after another ("pum, pum, pum"), cross the screen and fade out.
+// Jaraod loved the single ghost and asked for MANY little ones.
+function spawnBurst() {
+  const count = 3 + Math.floor(Math.random() * 4); // 3–6 per burst
+  for (let i = 0; i < count; i++) {
+    // About a third of each burst peeks in from an edge or a corner
+    // instead of flying across — they pop up, peek, and slip away.
+    const peek = Math.random() < 0.35;
+    setTimeout(() => spawnGhost({ tiny: true, peek }), i * (250 + Math.random() * 200));
   }
 }
 
-function playScream() {
-  if (screamUsed) return;
-  screamUsed = true;
-  // Red flash + one big ghost crossing, even if the audio fails.
+function scheduleBursts() {
+  const next = () => {
+    spawnBurst();
+    setTimeout(next, 10000 + Math.random() * 6000);
+  };
+  setTimeout(next, 5000 + Math.random() * 3000);
+}
+
+/* ---------- WHY THE SCREAM NEVER PLAYED (diagnosis, live test 00:35) ----------
+   The wiring looked right: scheduleScream() ran after Summon, nothing
+   cancelled the timer, the <audio> id matched — yet no sound for 20 s,
+   while the unlock's play() DID leak a brief "Oh!" at the tap. The
+   cause: the scream was a play() call fired from a setTimeout 3–8 s
+   AFTER the tap. Browsers only let sound START inside (or thanks to)
+   a user gesture, so the delayed play() was refused outside the
+   gesture — on the cloud browser AND on the real phone — and the
+   rejection was swallowed by the silent catch. The unlock's play()
+   sounded because it ran INSIDE the tap.
+   FIX: never call play() outside a gesture again. On the first tap
+   (and on every Summon tap) we start the audio MUTED and LOOPING —
+   muted play is always allowed — and keep it looping silently. When a
+   wail is due we only SEEK to the start and UNMUTE: no play() call, no
+   autoplay gate, the wail just comes out. A play() attempt stays as a
+   fallback in case the loop ever died. The wail sounds 3 times per
+   story and it all stops the moment the visitor goes back. */
+
+function primeScreamAudio() {
+  // Start the wail MUTED and LOOPING inside a user gesture. Safe to
+  // call on every tap: it does nothing while the loop already plays,
+  // so it can never mute a wail mid-cry.
+  try {
+    const audio = $("scream-audio");
+    if (!audio) return;
+    if (audio.paused) {
+      audio.loop = true;
+      audio.muted = true;
+      audio.volume = 1.0;
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => { /* a later tap re-primes */ });
+    }
+  } catch (err) { /* sound is a garnish, not the meal */ }
+}
+
+function fireScream(big) {
+  if (screamsFired >= SCREAMS_PER_STORY) return;
+  screamsFired++;
+  // Red flash + a ghost crossing, even if the audio fails.
   try {
     const flash = document.createElement("div");
     flash.className = "scream-flash";
     document.body.appendChild(flash);
     setTimeout(() => flash.remove(), 750);
   } catch (err) { /* never break the page over a scare */ }
-  spawnGhost({ big: true });
-  try { tryPlayScream(0); } catch (err) { /* silent fallback: the visual scare already happened */ }
+  if (big) spawnGhost({ big: true });
+  else spawnBurst();
+  try {
+    const audio = $("scream-audio");
+    if (!audio) return;
+    // The loop is already playing (muted) since the first tap: seek to
+    // the start and unmute — the wail comes out with no play() call.
+    audio.currentTime = 0;
+    audio.muted = false;
+    audio.volume = 1.0;
+    // Fallback in case the loop died: one play() attempt, silent if refused.
+    if (audio.paused) {
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    // Mute again when the wail is over so it never loops out loud.
+    const ms = ((audio.duration && isFinite(audio.duration) ? audio.duration : 2) * 1000) + 300;
+    setTimeout(() => { try { audio.muted = true; } catch (err) {} }, ms);
+  } catch (err) { /* silent fallback: the visual scare already happened */ }
 }
 
-function scheduleScream() {
-  cancelScream();
-  screamUsed = false;
-  // The scare lands 3–8 s after the summon, out of nowhere.
-  screamTimer = setTimeout(playScream, 3000 + Math.random() * 5000);
+function scheduleScreams() {
+  cancelScreams();
+  screamsFired = 0;
+  // The wail comes 3 times per story, out of nowhere: first sudden at
+  // 3–8 s, then again later — sudden, not annoying.
+  screamTimers.push(setTimeout(() => fireScream(true), 3000 + Math.random() * 5000));
+  screamTimers.push(setTimeout(() => fireScream(false), 14000 + Math.random() * 6000));
+  screamTimers.push(setTimeout(() => fireScream(false), 28000 + Math.random() * 8000));
 }
 
-function cancelScream() {
-  if (screamTimer) { clearTimeout(screamTimer); screamTimer = null; }
+function cancelScreams() {
+  for (const t of screamTimers) clearTimeout(t);
+  screamTimers = [];
+  try {
+    const audio = $("scream-audio");
+    if (audio) audio.muted = true;
+  } catch (err) { /* never break the page over a scare */ }
 }
 
 /* ---------- gallery ---------- */
@@ -542,10 +619,9 @@ async function shareStory() {
 
 /* ---------- wiring ---------- */
 
-// The very first tap anywhere on the page primes the scream audio:
-// mobile browsers only allow sound after a gesture, and waiting for
-// the Summon tap alone proved unreliable on some phones.
-document.addEventListener("pointerdown", unlockScreamAudio, { once: true });
+// Every tap re-primes the scream audio (muted loop): priming is
+// idempotent and safe, so a dead loop restarts on the next tap.
+document.addEventListener("pointerdown", primeScreamAudio);
 
 $("story-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -563,7 +639,7 @@ $("story-form").addEventListener("submit", (event) => {
   }
   error.hidden = true;
   state.name = name;
-  unlockScreamAudio();
+  primeScreamAudio();
   summonStory();
 });
 
@@ -572,8 +648,8 @@ $("stop-btn").addEventListener("click", stopReading);
 $("thunder-btn").addEventListener("click", playThunder);
 $("share-btn").addEventListener("click", shareStory);
 $("refresh-gallery").addEventListener("click", loadGallery);
-$("again-btn").addEventListener("click", () => { cancelScream(); stopReading(); show("setup-view"); });
-$("back-btn").addEventListener("click", () => { cancelScream(); stopReading(); show("setup-view"); });
+$("again-btn").addEventListener("click", () => { cancelScreams(); stopReading(); show("setup-view"); });
+$("back-btn").addEventListener("click", () => { cancelScreams(); stopReading(); show("setup-view"); });
 
 /* ---------- embers: rising sparks over the page ---------- */
 
@@ -604,5 +680,6 @@ if ("speechSynthesis" in window) {
 
 spawnEmbers();
 scheduleGhosts();
+scheduleBursts();
 loadOptions();
 loadGallery();
