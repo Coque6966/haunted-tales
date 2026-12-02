@@ -218,6 +218,7 @@ async function summonStory() {
   state.shownBeats = 0;
   state.choices = [];
   stopReading();
+  scheduleScream();
 
   try {
     const story = await fetchStory();
@@ -363,6 +364,97 @@ function playThunder() {
   }
 }
 
+/* ---------- flying ghosts + the sudden scream ----------
+   Ghosts drift across the sky band (top ~35% of the screen) BEHIND the
+   panels, so they never cover the summon button or the story text.
+   The scream is a REAL recorded scream — the Wilhelm scream, CC0
+   public domain (static/scream.mp3). Browsers only allow sound after
+   a user gesture, so the audio element is unlocked on the Summon click
+   and the scream fires ONCE per story, 3–8 s later, out of nowhere,
+   together with one big ghost crossing and a short red flash. If the
+   audio fails to load or play, the visual scare still happens and the
+   page never breaks. */
+
+let screamTimer = null;
+let screamUsed = false;
+
+function spawnGhost(options) {
+  const big = options && options.big;
+  const layer = $("ghosts");
+  if (!layer) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ghost = document.createElement("span");
+  ghost.className = "ghost" + (big ? " ghost-scream" : "");
+  const small = window.innerWidth < 600;
+  const min = small ? 56 : 64;
+  const max = small ? 84 : 120;
+  const size = big ? Math.round(max * 1.6) : Math.round(min + Math.random() * (max - min));
+  ghost.style.width = size + "px";
+  ghost.style.height = Math.round(size * 1.2) + "px";
+  ghost.style.top = (big ? 10 + Math.random() * 18 : 5 + Math.random() * 30).toFixed(1) + "%";
+  const rtl = Math.random() < 0.35;
+  const dur = big ? 5 + Math.random() : 9 + Math.random() * 6;
+  ghost.style.animationName = rtl ? "ghost-fly-rtl" : "ghost-fly-ltr";
+  ghost.style.animationDuration = dur.toFixed(1) + "s";
+  ghost.addEventListener("animationend", () => ghost.remove());
+  layer.appendChild(ghost);
+}
+
+function scheduleGhosts() {
+  // One ambient ghost every 14–22 s, forever, starting soon.
+  const next = () => {
+    spawnGhost();
+    setTimeout(next, 14000 + Math.random() * 8000);
+  };
+  setTimeout(next, 4000 + Math.random() * 5000);
+}
+
+function unlockScreamAudio() {
+  // Prime the <audio> inside the user's click gesture so the delayed
+  // scream is allowed to play. Silent if anything fails.
+  try {
+    const audio = $("scream-audio");
+    if (!audio) return;
+    const p = audio.play();
+    if (p && p.then) {
+      p.then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {});
+    }
+  } catch (err) { /* sound is a garnish, not the meal */ }
+}
+
+function playScream() {
+  if (screamUsed) return;
+  screamUsed = true;
+  // Red flash + one big ghost crossing, even if the audio fails.
+  try {
+    const flash = document.createElement("div");
+    flash.className = "scream-flash";
+    document.body.appendChild(flash);
+    setTimeout(() => flash.remove(), 750);
+  } catch (err) { /* never break the page over a scare */ }
+  spawnGhost({ big: true });
+  try {
+    const audio = $("scream-audio");
+    if (audio) {
+      audio.currentTime = 0;
+      audio.volume = 1.0;
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (err) { /* silent fallback: the visual scare already happened */ }
+}
+
+function scheduleScream() {
+  cancelScream();
+  screamUsed = false;
+  // The scare lands 3–8 s after the summon, out of nowhere.
+  screamTimer = setTimeout(playScream, 3000 + Math.random() * 5000);
+}
+
+function cancelScream() {
+  if (screamTimer) { clearTimeout(screamTimer); screamTimer = null; }
+}
+
 /* ---------- gallery ---------- */
 
 async function loadGallery() {
@@ -443,6 +535,7 @@ $("story-form").addEventListener("submit", (event) => {
   }
   error.hidden = true;
   state.name = name;
+  unlockScreamAudio();
   summonStory();
 });
 
@@ -451,8 +544,8 @@ $("stop-btn").addEventListener("click", stopReading);
 $("thunder-btn").addEventListener("click", playThunder);
 $("share-btn").addEventListener("click", shareStory);
 $("refresh-gallery").addEventListener("click", loadGallery);
-$("again-btn").addEventListener("click", () => { stopReading(); show("setup-view"); });
-$("back-btn").addEventListener("click", () => { stopReading(); show("setup-view"); });
+$("again-btn").addEventListener("click", () => { cancelScream(); stopReading(); show("setup-view"); });
+$("back-btn").addEventListener("click", () => { cancelScream(); stopReading(); show("setup-view"); });
 
 /* ---------- embers: rising sparks over the page ---------- */
 
@@ -482,5 +575,6 @@ if ("speechSynthesis" in window) {
 }
 
 spawnEmbers();
+scheduleGhosts();
 loadOptions();
 loadGallery();

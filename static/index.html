@@ -12,6 +12,7 @@
 </head>
 <body>
 <div id="embers" aria-hidden="true"></div>
+<div id="ghosts" aria-hidden="true"></div>
 <div class="fog fog-one"></div>
 <div class="fog fog-two"></div>
 <div class="fog fog-three"></div>
@@ -124,6 +125,10 @@
   <a href="#gallery-view">Community gallery</a></p>
 </footer>
 
+<!-- The scream is a real recorded scream (Wilhelm scream, CC0 public
+     domain, Wikimedia Commons). It only ever plays after the visitor
+     clicks "Summon my story" — browsers block sound without a gesture. -->
+<audio id="scream-audio" src="/static/scream.mp3" preload="auto" aria-hidden="true"></audio>
 <script src="/static/app.js"></script>
 </body>
 </html>
