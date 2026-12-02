@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haunted Tales — Horror stories that read themselves</title>
+<meta name="description" content="Pick a name, a haunted place, a monster and a fear level. Get a branching horror story that reads itself aloud. Free, no account, no app to install.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Creepster&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="fog fog-one"></div>
+<div class="fog fog-two"></div>
+<div class="fog fog-three"></div>
+
+<header class="topbar">
+  <div class="candle" title="A candle that never goes out">
+    <div class="flame"></div>
+    <div class="wick"></div>
+    <div class="wax"></div>
+  </div>
+  <div>
+    <h1 class="logo">Haunted Tales</h1>
+    <p class="tagline">Horror stories that read themselves</p>
+  </div>
+  <button id="thunder-btn" class="ghost-btn" type="button" title="Make thunder">⛈️ Thunder</button>
+</header>
+
+<main>
+  <!-- Step 1: the summoning -->
+  <section id="setup-view" class="panel">
+    <h2>Summon your story</h2>
+    <p class="intro">One name. One haunted place. One monster. One fear level.
+    The house does the rest. Your story is different every time, and every
+    choice you make changes how it ends.</p>
+
+    <form id="story-form">
+      <label for="hero-name">Your name, hero of the story</label>
+      <input id="hero-name" name="name" type="text" maxlength="40"
+             placeholder="e.g. Coque" autocomplete="off" required>
+
+      <fieldset>
+        <legend>Where does it happen?</legend>
+        <div id="place-options" class="picker"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>What haunts it?</legend>
+        <div id="monster-options" class="picker"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>How scared do you want to be?</legend>
+        <div id="fear-options" class="picker"></div>
+      </fieldset>
+
+      <p id="form-error" class="error" hidden></p>
+      <button id="summon-btn" class="summon-btn" type="submit">🕯️ Summon my story</button>
+    </form>
+  </section>
+
+  <!-- Step 2: the story -->
+  <section id="story-view" class="panel" hidden>
+    <p class="story-kicker" id="story-kicker"></p>
+    <h2 id="story-title" class="story-title"></h2>
+    <div id="story-text" class="story-text"></div>
+
+    <div id="choice-box" class="choice-box" hidden>
+      <p id="choice-question" class="choice-question"></p>
+      <div id="choice-buttons" class="choice-buttons"></div>
+    </div>
+
+    <div id="ending-box" class="ending-box" hidden>
+      <p class="ending-label">— The End —</p>
+      <p class="ending-title" id="ending-title"></p>
+      <p class="share-note">Liked it? Leave it in the gallery for the next brave reader.</p>
+      <div class="story-actions">
+        <button id="share-btn" class="summon-btn" type="button">📖 Share to the gallery</button>
+        <button id="again-btn" class="ghost-btn" type="button">Summon another tale</button>
+      </div>
+      <p id="share-status" class="share-status" hidden></p>
+    </div>
+
+    <div class="reader-controls">
+      <button id="read-btn" class="ghost-btn" type="button">🔊 Read aloud</button>
+      <button id="stop-btn" class="ghost-btn" type="button" disabled>■ Stop</button>
+      <button id="back-btn" class="ghost-btn" type="button">← Start over</button>
+    </div>
+    <p id="voice-note" class="voice-note" hidden></p>
+  </section>
+
+  <!-- Step 3: the gallery -->
+  <section id="gallery-view" class="panel">
+    <h2>🕸️ Tales from other visitors</h2>
+    <p class="intro">Stories shared by readers who survived theirs. Or did they?</p>
+    <div id="gallery-list" class="gallery-list">
+      <p class="intro">Loading the gallery…</p>
+    </div>
+    <button id="refresh-gallery" class="ghost-btn" type="button">Refresh the gallery</button>
+  </section>
+</main>
+
+<footer>
+  <p>Haunted Tales — built for the Kiroween 2026 hackathon with Kiro.
+  Every story is original, written for this app. No accounts, no payment,
+  no AI service at runtime: the stories are woven by a deterministic
+  engine in Python.</p>
+  <p><a href="https://github.com/Coque6966/haunted-tales">Source code on GitHub</a> ·
+  <a href="#gallery-view">Community gallery</a></p>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
