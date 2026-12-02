@@ -101,3 +101,24 @@ def test_options_shape():
 
 def test_path_count():
     assert story_paths_count() == 6 * 6 * 3 * 4
+
+
+def test_empty_name_rejected():
+    # No default hero, ever: an empty, blank or missing name must
+    # raise instead of silently becoming somebody else's name.
+    for bad_name in ("", "   ", None):
+        with pytest.raises(ValueError):
+            build_story(bad_name, "mansion", "ghost", 2, [])
+
+
+def test_no_default_hero_name_in_story():
+    story = build_story("Coque", "mansion", "ghost", 2, ["investigate", "confront"])
+    text = " ".join(story["beats"])
+    assert "Coque" in text
+    assert "Alex" not in text
+
+
+def test_name_is_stripped():
+    story = build_story("  Coque  ", "mansion", "ghost", 2, [])
+    assert "Coque" in " ".join(story["beats"])
+    assert "  Coque  " not in " ".join(story["beats"])
