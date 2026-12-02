@@ -7,25 +7,30 @@
 <meta name="description" content="Pick a name, a haunted place, a monster and a fear level. Get a branching horror story that reads itself aloud. Free, no account, no app to install.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Creepster&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nosifer&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+<div id="embers" aria-hidden="true"></div>
 <div class="fog fog-one"></div>
 <div class="fog fog-two"></div>
 <div class="fog fog-three"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="hero">
+  <div class="moon" aria-hidden="true"></div>
+  <div class="portal" aria-hidden="true">
+    <div class="portal-core"></div>
+    <div class="portal-ring"></div>
+    <div class="portal-shadow"></div>
+  </div>
+  <button id="thunder-btn" class="ghost-btn thunder-float" type="button" title="Make thunder">⛈️ Thunder</button>
+</div>
 
 <header class="topbar">
-  <div class="candle" title="A candle that never goes out">
-    <div class="flame"></div>
-    <div class="wick"></div>
-    <div class="wax"></div>
-  </div>
-  <div>
-    <h1 class="logo">Haunted Tales</h1>
-    <p class="tagline">Horror stories that read themselves</p>
-  </div>
-  <button id="thunder-btn" class="ghost-btn" type="button" title="Make thunder">⛈️ Thunder</button>
+  <h1 class="logo">Haunted Tales</h1>
+  <p class="tagline">Horror stories that read themselves</p>
+  <p class="hero-meta">432 NIGHTMARES &middot; ONE HOUSE &middot; NO WAY OUT</p>
 </header>
 
 <main>
@@ -53,6 +58,14 @@
 
       <fieldset>
         <legend>How scared do you want to be?</legend>
+        <div class="fear-dial" id="fear-dial">
+          <div class="fear-dial-ring">
+            <div class="fear-dial-fill"></div>
+            <div class="fear-dial-ticks"></div>
+            <span id="fear-dial-value">2</span>
+          </div>
+          <p class="fear-dial-name" id="fear-dial-name">Haunted</p>
+        </div>
         <div id="fear-options" class="picker"></div>
       </fieldset>
 

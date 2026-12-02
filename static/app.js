@@ -88,9 +88,11 @@ async function loadOptions() {
     const res = await fetch("/api/options");
     if (!res.ok) throw new Error("options failed");
     const data = await res.json();
+    fearLevels = data.fear_levels;
     buildPicker("place-options", data.places, (id) => { state.place = id; }, null);
     buildPicker("monster-options", data.monsters, (id) => { state.monster = id; }, null);
-    buildPicker("fear-options", data.fear_levels, (id) => { state.fear = id; }, 2);
+    buildPicker("fear-options", data.fear_levels, (id) => { state.fear = id; updateFearDial(id); }, 2);
+    updateFearDial(2);
   } catch (err) {
     // Offline mode: the form still works with a fixed set of choices.
     state.offline = true;
@@ -104,12 +106,30 @@ async function loadOptions() {
        { id: "clown", label: "Grinning Clown", emoji: "🤡" },
        { id: "witch", label: "Hollow Witch", emoji: "🧙" }],
       (id) => { state.monster = id; }, null);
-    buildPicker("fear-options",
-      [{ id: 1, label: "Chills", emoji: "🕯️", mood: "spooky but gentle" },
-       { id: 2, label: "Haunted", emoji: "👻", mood: "properly scary" },
-       { id: 3, label: "Nightmare", emoji: "💀", mood: "dark and intense" }],
-      (id) => { state.fear = id; }, 2);
+    fearLevels = [
+      { id: 1, label: "Chills", emoji: "🕯️", mood: "spooky but gentle" },
+      { id: 2, label: "Haunted", emoji: "👻", mood: "properly scary" },
+      { id: 3, label: "Nightmare", emoji: "💀", mood: "dark and intense" }];
+    buildPicker("fear-options", fearLevels,
+      (id) => { state.fear = id; updateFearDial(id); }, 2);
+    updateFearDial(2);
   }
+}
+
+/* ---------- fear dial: the segmented ring gauge ---------- */
+
+let fearLevels = [];
+
+function updateFearDial(id) {
+  const ring = $("fear-dial");
+  if (!ring) return;
+  const found = fearLevels.find((f) => f.id === id) || {};
+  const degrees = id === 1 ? 120 : id === 2 ? 240 : 360;
+  ring.style.setProperty("--filldeg", degrees + "deg");
+  const value = $("fear-dial-value");
+  if (value) value.textContent = id;
+  const name = $("fear-dial-name");
+  if (name) name.textContent = found.label || "";
 }
 
 /* ---------- story flow ---------- */
@@ -238,7 +258,31 @@ async function makeChoice(choiceId) {
   }
 }
 
-/* ---------- narration (Web Speech API) ---------- */
+/* ---------- narration (Web Speech API) ----------
+   The voice of the house: low, slow, deep. We score every English
+   voice the browser offers and take the deepest male one we can find,
+   with a safe fallback chain — never crash if no voice matches. */
+
+function pickScaryVoice(voices) {
+  const english = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
+  if (english.length === 0) return null;
+  const male = /male|daniel|david|fred|guy|ryan|christopher|eric|james|george|aaron|adam|benjamin|brian|nathan|oliver|peter|robert|thomas|alex|juan|jorge/i;
+  const deep = /google uk english male|microsoft (guy|ryan|christopher|eric|davis)|daniel|fred/i;
+  const female = /female|samantha|victoria|karen|moira|tessa|fiona|veena|zira|aria|jenny|sara|google us english|google uk english female/i;
+  let best = null;
+  let bestScore = -Infinity;
+  for (const voice of english) {
+    const name = voice.name || "";
+    let score = 0;
+    if (deep.test(name)) score += 10;
+    if (male.test(name)) score += 6;
+    if (female.test(name)) score -= 8;
+    if (/en[-_]gb/i.test(voice.lang || "")) score += 3;
+    if (voice.default) score += 1;
+    if (score > bestScore) { bestScore = score; best = voice; }
+  }
+  return best || english[0];
+}
 
 function storyFullText() {
   if (!state.current) return "";
@@ -254,11 +298,11 @@ function readAloud() {
   }
   stopReading();
   const utterance = new SpeechSynthesisUtterance(storyFullText());
-  utterance.rate = 0.92;
-  utterance.pitch = 0.7;
-  const voices = window.speechSynthesis.getVoices();
-  const english = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
-  if (english) utterance.voice = english;
+  utterance.rate = 0.85;   // slow, like something speaking from the dark
+  utterance.pitch = 0.5;   // as low as the API allows — the scary register
+  utterance.volume = 1.0;
+  const voice = pickScaryVoice(window.speechSynthesis.getVoices());
+  if (voice) utterance.voice = voice;
   utterance.onend = () => {
     $("read-btn").disabled = false;
     $("stop-btn").disabled = true;
@@ -410,9 +454,33 @@ $("refresh-gallery").addEventListener("click", loadGallery);
 $("again-btn").addEventListener("click", () => { stopReading(); show("setup-view"); });
 $("back-btn").addEventListener("click", () => { stopReading(); show("setup-view"); });
 
-if ("speechSynthesis" in window) {
-  window.speechSynthesis.getVoices();
+/* ---------- embers: rising sparks over the page ---------- */
+
+function spawnEmbers() {
+  const layer = $("embers");
+  if (!layer) return;
+  const count = window.innerWidth < 600 ? 12 : 22;
+  for (let i = 0; i < count; i++) {
+    const ember = document.createElement("span");
+    ember.className = "ember";
+    const size = 2 + Math.random() * 4;
+    ember.style.width = size + "px";
+    ember.style.height = size + "px";
+    ember.style.left = (Math.random() * 100).toFixed(2) + "%";
+    ember.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + "s";
+    ember.style.animationDelay = (-Math.random() * 18).toFixed(1) + "s";
+    layer.appendChild(ember);
+  }
 }
 
+if ("speechSynthesis" in window) {
+  // Warm the voice list; some browsers only fill it after this event.
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.addEventListener("voiceschanged", () => {
+    window.speechSynthesis.getVoices();
+  });
+}
+
+spawnEmbers();
 loadOptions();
 loadGallery();
