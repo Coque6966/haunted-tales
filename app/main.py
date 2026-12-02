@@ -11,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.story_engine import ENDINGS, MONSTERS, PLACES, build_story, options
 
@@ -53,12 +53,29 @@ def _check_share_rate_limit(request: Request) -> None:
     _share_hits[ip] = hits
 
 
+def _strip_name_value(value):
+    """Strip a hero name; a blank (or whitespace-only) name becomes "",
+    which the min_length=1 check then rejects with a 422.
+    No default name is ever substituted: only a name the visitor
+    actually typed may be saved or shared."""
+    if isinstance(value, str):
+        return value.strip()
+    return value
+
+
 class StoryRequest(BaseModel):
-    name: str = Field(default="Alex", max_length=40)
+    # Required, no default: a missing or empty name is a 422, never
+    # silently replaced by a factory-default hero.
+    name: str = Field(min_length=1, max_length=40)
     place: str
     monster: str
     fear: int = Field(default=2, ge=1, le=3)
     choices: list[str] = []
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value):
+        return _strip_name_value(value)
 
 
 class ShareRequest(BaseModel):
@@ -68,7 +85,14 @@ class ShareRequest(BaseModel):
     fear: int = Field(default=1, ge=1, le=3)
     ending: str = Field(min_length=1, max_length=80)
     excerpt: str = Field(min_length=1, max_length=400)
-    hero: str = Field(default="Alex", max_length=40)
+    # Required, no default: a story may only be shared under the name
+    # its reader actually typed. Missing/empty/blank -> 422.
+    hero: str = Field(min_length=1, max_length=40)
+
+    @field_validator("hero", mode="before")
+    @classmethod
+    def _strip_hero(cls, value):
+        return _strip_name_value(value)
 
 
 def get_db():
@@ -103,6 +127,10 @@ def get_options():
 
 @app.post("/api/story")
 def get_story(body: StoryRequest):
+    # Defense in depth: Pydantic already rejects a missing/blank name
+    # with a 422, but never let an unnamed hero reach the engine.
+    if not body.name.strip():
+        raise HTTPException(status_code=422, detail="a hero name is required")
     try:
         return build_story(body.name, body.place, body.monster, body.fear, body.choices)
     except ValueError as exc:
@@ -111,6 +139,11 @@ def get_story(body: StoryRequest):
 
 @app.post("/api/gallery/share", status_code=201)
 def share_story(body: ShareRequest, request: Request):
+    # Defense in depth: Pydantic already rejects a missing/blank hero
+    # with a 422. Check before the rate limit so a bad request does
+    # not burn the visitor's share quota.
+    if not body.hero.strip():
+        raise HTTPException(status_code=422, detail="a hero name is required")
     if body.place not in PLACES:
         raise HTTPException(status_code=400, detail="unknown place: %s" % body.place)
     if body.monster not in MONSTERS:
