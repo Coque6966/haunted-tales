@@ -1,0 +1,297 @@
+/* Haunted Tales — the look is the costume. Near-black, candlelit, foggy. */
+
+:root {
+  --bg: #0a0a0f;
+  --panel: #14141d;
+  --panel-edge: #2a2a3a;
+  --ink: #e8e0cf;
+  --muted: #9a93a8;
+  --blood: #b3122e;
+  --blood-bright: #e02342;
+  --candle: #ffb347;
+  --gold: #c9a227;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "EB Garamond", Georgia, serif;
+  font-size: 19px;
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Drifting fog, three slow layers. Pure CSS, no images. */
+.fog {
+  position: fixed;
+  left: -50%;
+  width: 200%;
+  height: 220px;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse at center, rgba(160, 160, 180, 0.10) 0%, rgba(160, 160, 180, 0.04) 45%, transparent 70%);
+  animation: drift 60s linear infinite;
+}
+.fog-one { top: 8%; opacity: 0.8; }
+.fog-two { top: 45%; animation-duration: 90s; animation-direction: reverse; opacity: 0.6; }
+.fog-three { top: 78%; animation-duration: 75s; opacity: 0.5; }
+@keyframes drift {
+  from { transform: translateX(-8%); }
+  to { transform: translateX(8%); }
+}
+
+header, main, footer { position: relative; z-index: 1; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 28px 20px 8px;
+}
+
+.logo {
+  font-family: "Creepster", cursive;
+  font-size: 52px;
+  letter-spacing: 3px;
+  color: var(--blood-bright);
+  margin: 0;
+  line-height: 1;
+  text-shadow: 0 0 18px rgba(224, 35, 66, 0.45), 0 2px 0 #000;
+}
+
+.tagline {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-style: italic;
+  font-size: 17px;
+}
+
+/* The candle that never goes out. */
+.candle { width: 34px; flex-shrink: 0; text-align: center; }
+.candle .flame {
+  width: 14px;
+  height: 22px;
+  margin: 0 auto;
+  background: radial-gradient(ellipse at 50% 80%, #fff3c4 0%, var(--candle) 45%, #ff7a1a 80%);
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  animation: flicker 0.9s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+  box-shadow: 0 0 22px 6px rgba(255, 179, 71, 0.35);
+}
+@keyframes flicker {
+  from { transform: scaleY(1) rotate(-2deg); opacity: 0.9; }
+  to { transform: scaleY(1.15) rotate(2deg); opacity: 1; }
+}
+.candle .wick { width: 2px; height: 6px; background: #222; margin: 0 auto; }
+.candle .wax {
+  width: 26px;
+  height: 34px;
+  margin: 0 auto;
+  background: linear-gradient(#f5ead0, #d9c9a3);
+  border-radius: 4px 4px 2px 2px;
+}
+
+main { max-width: 860px; margin: 0 auto; padding: 12px 20px 40px; }
+
+.panel {
+  background: linear-gradient(180deg, var(--panel), #0f0f16);
+  border: 1px solid var(--panel-edge);
+  border-radius: 14px;
+  padding: 28px;
+  margin-top: 22px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+
+h2 {
+  font-family: "Creepster", cursive;
+  font-size: 32px;
+  letter-spacing: 2px;
+  color: var(--gold);
+  margin: 0 0 10px;
+  font-weight: 400;
+}
+
+.intro { color: var(--muted); margin-top: 0; }
+
+label, legend {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 18px 0 8px;
+}
+
+fieldset { border: 0; padding: 0; margin: 0; }
+
+input[type="text"] {
+  width: 100%;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 19px;
+  color: var(--ink);
+  background: #0a0a12;
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+}
+input[type="text"]:focus {
+  outline: 2px solid var(--blood);
+  border-color: var(--blood);
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  background: #0d0d15;
+  border: 1px solid var(--panel-edge);
+  border-radius: 9px;
+  cursor: pointer;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.pick:hover { border-color: var(--gold); }
+.pick.selected {
+  border-color: var(--blood-bright);
+  background: #2a1016;
+  box-shadow: 0 0 0 1px var(--blood-bright) inset;
+}
+.pick .emoji { font-size: 22px; }
+.pick small { display: block; color: var(--muted); font-size: 13px; }
+
+.summon-btn {
+  display: block;
+  width: 100%;
+  margin-top: 26px;
+  padding: 15px;
+  font-family: "Creepster", cursive;
+  font-size: 26px;
+  letter-spacing: 2px;
+  color: #fff;
+  background: linear-gradient(180deg, var(--blood-bright), var(--blood));
+  border: 1px solid #ff5a73;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 0 24px rgba(224, 35, 66, 0.35);
+}
+.summon-btn:hover { filter: brightness(1.15); }
+.summon-btn:disabled { opacity: 0.5; cursor: wait; }
+
+.ghost-btn {
+  padding: 9px 15px;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.ghost-btn:hover { border-color: var(--gold); color: var(--gold); }
+.ghost-btn:disabled { opacity: 0.4; cursor: default; }
+
+.error { color: #ff8a9a; margin: 12px 0 0; }
+
+.story-kicker { color: var(--muted); font-style: italic; margin: 0 0 4px; }
+.story-title {
+  font-family: "Creepster", cursive;
+  font-size: 38px;
+  letter-spacing: 2px;
+  color: var(--blood-bright);
+  margin: 0 0 18px;
+}
+.story-text p {
+  font-size: 21px;
+  margin: 0 0 18px;
+  animation: fadein 0.8s ease;
+}
+.story-text p:last-child { margin-bottom: 0; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+.choice-box {
+  margin-top: 24px;
+  padding: 18px;
+  border: 1px dashed var(--gold);
+  border-radius: 10px;
+}
+.choice-question {
+  font-weight: 600;
+  font-size: 20px;
+  margin: 0 0 12px;
+  color: var(--gold);
+}
+.choice-buttons { display: grid; gap: 10px; }
+.choice-buttons .pick { font-size: 18px; padding: 14px; }
+
+.ending-box { margin-top: 26px; text-align: center; }
+.ending-label { font-family: "Creepster", cursive; font-size: 26px; color: var(--gold); letter-spacing: 3px; margin: 0; }
+.ending-title { font-size: 24px; font-weight: 600; margin: 6px 0 4px; }
+.share-note { color: var(--muted); margin: 4px 0 0; }
+.story-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.story-actions .summon-btn { margin-top: 0; flex: 1 1 220px; }
+.share-status { color: var(--gold); margin-top: 14px; }
+
+.reader-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--panel-edge);
+}
+.voice-note { color: var(--muted); font-style: italic; font-size: 16px; }
+
+.gallery-list { display: grid; gap: 12px; margin: 16px 0; }
+.gallery-card {
+  background: #0d0d15;
+  border: 1px solid var(--panel-edge);
+  border-left: 3px solid var(--blood);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.gallery-card h3 { margin: 0 0 4px; font-size: 20px; }
+.gallery-card .meta { color: var(--muted); font-size: 15px; margin: 0 0 6px; }
+.gallery-card p { margin: 0; }
+
+footer {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+footer a { color: var(--gold); }
+
+/* Lightning flash that comes with the thunder. */
+.lightning-flash {
+  position: fixed;
+  inset: 0;
+  background: rgba(220, 230, 255, 0.55);
+  pointer-events: none;
+  z-index: 50;
+  animation: flashfade 0.35s ease-out forwards;
+}
+@keyframes flashfade { from { opacity: 1; } to { opacity: 0; } }
+
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  .logo { font-size: 40px; }
+  .panel { padding: 20px; }
+  .story-text p { font-size: 19px; }
+  .topbar { flex-wrap: wrap; }
+}
