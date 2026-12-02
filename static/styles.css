@@ -19,12 +19,22 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  /* No pull-to-refresh on the phone: without this, sliding up while
+     already at the top of the page makes Chrome on Android RELOAD
+     the page — and a reload wiped everything the visitor had picked,
+     because the picks only lived in memory (see the save in app.js).
+     This stops the reload from happening; the localStorage save is
+     the safety net if a reload happens anyway. */
+  overscroll-behavior-y: none;
+}
 
 body {
   margin: 0;
   min-height: 100vh;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
   color: var(--ink);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 18px;
@@ -680,23 +690,37 @@ header, main, footer { position: relative; z-index: 2; }
   .story-text p { font-size: 18px; }
   .summon-btn { font-size: 16px; letter-spacing: 2px; }
 
-  /* --- phone performance: the page lagged on a mid-range phone.
-     backdrop-filter blur is the most expensive paint on mobile GPUs,
-     so on small screens the glass costs half the blur, the fog loses
-     a layer, the portal loses a drop-shadow, and the box-shadow /
-     text-shadow pulse animations (which repaint every frame) stop. --- */
+  /* --- phone performance, iteration 5: the page lagged and stuttered
+     on Jaraod's Redmi (14% battery, throttled GPU). The live filters
+     were the cost: backdrop-filter blur repaints the whole panel on
+     every frame, and drop-shadow on the flying ghosts re-renders the
+     glow of every ghost on every frame. On small screens the glass
+     becomes solid dark (same look on a near-black sky — the blur was
+     invisible anyway), ghosts lose their drop-shadow glow (the SVG
+     keeps its red eyes, so they still read as ghosts), the portal
+     ring loses its glow, fog drops to one layer, embers drop to 5
+     and lose their blur. Animation stays transform/opacity only. --- */
   .panel {
-    -webkit-backdrop-filter: blur(8px) saturate(130%);
-    backdrop-filter: blur(8px) saturate(130%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(160deg, rgba(26, 13, 20, 0.95), rgba(10, 6, 12, 0.96) 55%, rgba(32, 8, 14, 0.95));
   }
   .pick, .ghost-btn, .choice-box, .gallery-card {
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
+  .ghost, .ghost-scream, .ghost-tiny { filter: none; }
   .fog { height: 300px; }
-  .fog-three { display: none; }
-  .portal-ring { filter: drop-shadow(0 0 16px rgba(255, 122, 26, 0.45)); }
-  .portal-core::before { filter: blur(3px); }
+  .fog-two, .fog-three { display: none; }
+  .portal-ring { filter: none; }
+  .portal-core::before { filter: none; }
+  .ember { filter: none; }
+  /* While a tale is being typed on a small screen, the atmosphere
+     (fog, embers, portal motion) pauses: the phone's GPU spends its
+     budget on the text, so the tale never freezes mid-sentence. */
+  body.typing .fog, body.typing #embers, body.typing .portal,
+  body.typing .portal-ring::after, body.typing .portal-core::before,
+  body.typing .portal-shadow { animation-play-state: paused; }
   .summon-btn, .pick.selected, .ending-label { animation: none; }
 }
 

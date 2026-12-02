@@ -51,7 +51,8 @@ const state = {
   choices: [],
   current: null,   // last story response from the API (or fallback)
   shownBeats: 0,
-  offline: false
+  offline: false,
+  shared: false    // this tale already shared to the gallery
 };
 
 const $ = (id) => document.getElementById(id);
@@ -63,6 +64,125 @@ function show(viewId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+/* ---------- saving: nothing the visitor picks may ever be lost ----------
+   WHY THIS EXISTS — the bug Jaraod found on his phone (01:16): "si le
+   subes y le bajas se borra todo lo que seleccionas". The mechanism,
+   verified by reading the code: there is NO scroll/resize handler in
+   this file that resets anything (grep it: the only "scroll" here is
+   the smooth scroll-to-top when changing views, and there is no
+   "resize", "visualViewport" or "touchmove" listener at all). What
+   erases the picks is Android Chrome's PULL-TO-REFRESH: sliding up
+   while already at the top of the page makes the browser RELOAD the
+   page — and a reload restarts this script from zero: loadOptions()
+   rebuilds the pickers with no selection, state resets to its
+   defaults, the name field is empty. Everything the visitor picked
+   lived only in memory, so it was gone. Two fixes, belt and braces:
+   1. overscroll-behavior-y: none in styles.css stops the browser
+      from reloading on pull-to-refresh in the first place.
+   2. This save: every pick, the name, the current story, the choices
+      and the progress are written to localStorage on every change,
+      and restored when the page loads — so even if the page IS
+      reloaded (refresh, tab killed by the phone to save battery,
+      crash), the visitor comes back to exactly what they had.
+   localStorage can be unavailable (private mode): every access is
+   wrapped in try/catch, so the page still works, just without saving. */
+
+const SAVE_KEY = "haunted-tales-v1";
+
+function saveProgress() {
+  try {
+    const data = {
+      name: state.name,
+      place: state.place,
+      monster: state.monster,
+      fear: state.fear,
+      choices: state.choices,
+      current: state.current,
+      shownBeats: state.shownBeats,
+      shared: state.shared
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (err) { /* private mode: the page works, it just cannot save */ }
+}
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return null;
+    return data;
+  } catch (err) { return null; }
+}
+
+function markSelected(containerId, id) {
+  const container = $(containerId);
+  if (!container || id === null || id === undefined) return;
+  container.querySelectorAll(".pick").forEach((b) => {
+    b.classList.toggle("selected", b.dataset && String(b.dataset.pickId) === String(id));
+  });
+}
+
+function restoreProgress() {
+  const saved = loadProgress();
+  if (!saved) return;
+  if (typeof saved.name === "string" && saved.name.trim()) {
+    state.name = saved.name.trim();
+    const input = $("hero-name");
+    if (input) input.value = state.name;
+  }
+  if (saved.place) state.place = saved.place;
+  if (saved.monster) state.monster = saved.monster;
+  if (saved.fear) {
+    state.fear = saved.fear;
+    updateFearDial(saved.fear);
+  }
+  markSelected("place-options", saved.place);
+  markSelected("monster-options", saved.monster);
+  markSelected("fear-options", saved.fear);
+  // A story in progress: put the visitor back inside it, with the
+  // beats already read shown at once (no re-typing) and the choice
+  // or the ending waiting where they left it.
+  const story = saved.current;
+  if (story && Array.isArray(story.beats) && story.beats.length > 0) {
+    state.current = story;
+    state.choices = Array.isArray(saved.choices) ? saved.choices : [];
+    state.shownBeats = Math.min(saved.shownBeats || 0, story.beats.length);
+    state.shared = !!saved.shared;
+    $("story-kicker").textContent = "A tale for " + state.name + " — told by candlelight";
+    $("story-title").textContent = story.title;
+    const target = $("story-text");
+    target.innerHTML = "";
+    for (let i = 0; i < state.shownBeats; i++) {
+      const p = document.createElement("p");
+      p.textContent = story.beats[i];
+      target.appendChild(p);
+    }
+    show("story-view");
+    if (story.ending) {
+      renderEnding(story.ending);
+      if (state.shared) {
+        $("share-btn").disabled = true;
+        $("share-status").textContent = "Your tale is on the wall. The next reader thanks you… probably.";
+        $("share-status").hidden = false;
+      }
+    } else if (story.choice) {
+      renderChoice(story.choice);
+    }
+  }
+}
+
+// Going back to the setup screen starts a fresh tale: keep the form
+// picks (name, place, monster, fear) but drop the old story, so a
+// later reload lands on the setup screen instead of an old tale.
+function clearStoryProgress() {
+  state.current = null;
+  state.choices = [];
+  state.shownBeats = 0;
+  state.shared = false;
+  saveProgress();
+}
+
 /* ---------- option pickers ---------- */
 
 function buildPicker(containerId, items, onPick, selectedId) {
@@ -71,6 +191,7 @@ function buildPicker(containerId, items, onPick, selectedId) {
   for (const item of items) {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.dataset.pickId = item.id;
     btn.className = "pick" + (item.id === selectedId ? " selected" : "");
     btn.innerHTML = '<span class="emoji">' + item.emoji + "</span><span>" +
       item.label + (item.mood ? "<small>" + item.mood + "</small>" : "") + "</span>";
@@ -78,6 +199,7 @@ function buildPicker(containerId, items, onPick, selectedId) {
       container.querySelectorAll(".pick").forEach((b) => b.classList.remove("selected"));
       btn.classList.add("selected");
       onPick(item.id);
+      saveProgress();   // every pick is saved the moment it is made
     });
     container.appendChild(btn);
   }
@@ -134,28 +256,79 @@ function updateFearDial(id) {
 
 /* ---------- story flow ---------- */
 
+// While a tale is being typed, the ambient ghosts pause on small
+// screens so the phone's GPU spends its budget on the text.
+let typingActive = false;
+let typewriterCancel = null;
+
 function typewriter(text, target) {
   return new Promise((resolve) => {
     const p = document.createElement("p");
     target.appendChild(p);
+    // On a small screen, write in 12-char chunks every 24 ms instead
+    // of 2 chars every 14 ms: same visible speed, far fewer layouts.
+    const small = window.innerWidth < 600;
+    const step = small ? 12 : 2;
+    const delay = small ? 24 : 14;
     let i = 0;
-    const step = () => {
-      i += 2;
-      p.textContent = text.slice(0, i);
+    let done = false;
+    const started = Date.now();
+    const finish = (full) => {
+      if (done) return;
+      done = true;
+      if (full) p.textContent = text;
+      resolve();
+    };
+    typewriterCancel = () => finish(true);
+    const tick = () => {
+      if (done) return;
+      // Watchdog: on a throttled phone the timers arrive late and the
+      // beat would take forever. If we are far behind schedule, dump
+      // the whole beat at once — the tale must ALWAYS appear.
+      const elapsed = Date.now() - started;
+      if (elapsed > 9000 || elapsed > text.length * 60) {
+        finish(true);
+        return;
+      }
+      // Append a text node instead of rewriting textContent: the
+      // browser only lays out the new chunk, it does not re-lay out
+      // the whole paragraph on every tick (the old code rewrote the
+      // entire paragraph ~150 times per beat, each rewrite forcing a
+      // full re-layout while the heavy effects fought for the GPU).
+      p.appendChild(document.createTextNode(text.slice(i, i + step)));
+      i += step;
       if (i < text.length) {
-        setTimeout(step, 14);
+        setTimeout(tick, delay);
       } else {
-        resolve();
+        finish(false);
       }
     };
-    step();
+    tick();
   });
 }
 
 async function renderBeats(beats, fromIndex) {
   const target = $("story-text");
-  for (let i = fromIndex; i < beats.length; i++) {
-    await typewriter(beats[i], target);
+  typingActive = true;
+  document.body.classList.add("typing");
+  try {
+    for (let i = fromIndex; i < beats.length; i++) {
+      // Outer watchdog: if the typewriter ever stalls completely
+      // (frozen timers on a throttled phone), do not leave a blank
+      // page — after 12 s the beat appears in full and the tale
+      // carries on. The cancel is captured per beat, so a late
+      // watchdog can never dump a later beat early.
+      const typed = typewriter(beats[i], target);
+      const cancel = typewriterCancel;
+      const watchdog = new Promise((resolve) => setTimeout(() => {
+        cancel();
+        resolve();
+      }, 12000));
+      await Promise.race([typed, watchdog]);
+    }
+  } finally {
+    typingActive = false;
+    document.body.classList.remove("typing");
   }
   state.shownBeats = beats.length;
 }
@@ -174,6 +347,7 @@ function renderChoice(choice) {
     buttons.appendChild(btn);
   }
   box.hidden = false;
+  saveProgress();
 }
 
 function renderEnding(ending) {
@@ -183,25 +357,36 @@ function renderEnding(ending) {
   $("ending-box").hidden = false;
   $("share-btn").disabled = false;
   $("share-status").hidden = true;
+  saveProgress();
 }
 
 async function fetchStory() {
-  const res = await fetch("/api/story", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: state.name,
-      place: state.place,
-      monster: state.monster,
-      fear: state.fear,
-      choices: state.choices
-    })
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "The house refused to answer.");
+  // The backend sleeps on the free tier: if it does not answer in
+  // 15 s, give up and tell the offline tale instead of leaving the
+  // visitor staring at a blank page forever.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch("/api/story", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: state.name,
+        place: state.place,
+        monster: state.monster,
+        fear: state.fear,
+        choices: state.choices
+      }),
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || "The house refused to answer.");
+    }
+    return res.json();
+  } finally {
+    clearTimeout(timer);
   }
-  return res.json();
 }
 
 function fallbackStory() {
@@ -213,17 +398,21 @@ function fallbackStory() {
 async function summonStory() {
   show("story-view");
   $("story-text").innerHTML = "";
+  $("story-loading").hidden = false;
   $("choice-box").hidden = true;
   $("ending-box").hidden = true;
   state.shownBeats = 0;
   state.choices = [];
+  state.shared = false;
   stopReading();
   scheduleScreams();
 
   try {
     const story = await fetchStory();
+    $("story-loading").hidden = true;
     state.current = story;
     state.offline = false;
+    saveProgress();
     $("story-kicker").textContent = "A tale for " + state.name + " — told by candlelight";
     $("story-title").textContent = story.title;
     await renderBeats(story.beats, 0);
@@ -231,9 +420,11 @@ async function summonStory() {
     if (story.ending) renderEnding(story.ending);
   } catch (err) {
     // The backend is down: tell a bundled story instead of failing.
+    $("story-loading").hidden = true;
     state.offline = true;
     const story = fallbackStory();
     state.current = story;
+    saveProgress();
     $("story-kicker").textContent = "A tale for " + state.name +
       " — told from the old book by the fire (offline tale)";
     $("story-title").textContent = story.title;
@@ -248,14 +439,21 @@ async function makeChoice(choiceId) {
   try {
     const story = await fetchStory();
     state.current = story;
+    saveProgress();
     await renderBeats(story.beats, state.shownBeats);
     if (story.choice) renderChoice(story.choice);
     if (story.ending) renderEnding(story.ending);
   } catch (err) {
-    const story = fallbackStory();
-    state.current = story;
-    await renderBeats(story.beats, state.shownBeats);
-    renderEnding(story.ending);
+    // The backend hiccuped mid-story: keep the tale the visitor is
+    // already reading — never swap it for a canned one mid-way, that
+    // threw away their choices and the beats they had already read.
+    // Undo the push (the server never saw this choice: sending it
+    // twice would overflow the 2-choice limit and break the tale),
+    // show the choice again with a retry message, and let them pick.
+    state.choices.pop();
+    $("choice-question").textContent = "The house went quiet for a moment — the connection dropped. Your story is safe here. Pick again and the house will answer.";
+    $("choice-box").hidden = false;
+    saveProgress();
   }
 }
 
@@ -390,9 +588,11 @@ let screamTimers = [];
 let screamsFired = 0;
 const SCREAMS_PER_STORY = 3;
 
-// Never more than ~8 ghosts alive at once: the phone stays smooth
-// even when a burst and an ambient ghost overlap.
-const MAX_GHOSTS_ALIVE = 8;
+// Never too many ghosts alive at once: 8 on a big screen, 4 on a
+// small one — a throttled phone GPU never has to composite a crowd.
+function maxGhostsAlive() {
+  return window.innerWidth < 600 ? 4 : 8;
+}
 
 function spawnGhost(options) {
   const big = options && options.big;
@@ -401,7 +601,7 @@ function spawnGhost(options) {
   const layer = $("ghosts");
   if (!layer) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  if (layer.querySelectorAll(".ghost").length >= MAX_GHOSTS_ALIVE) return;
+  if (layer.querySelectorAll(".ghost").length >= maxGhostsAlive()) return;
   const ghost = document.createElement("span");
   ghost.className = "ghost" + (big ? " ghost-scream" : tiny ? " ghost-tiny" : "");
   const small = window.innerWidth < 600;
@@ -442,8 +642,10 @@ function spawnGhost(options) {
 function scheduleGhosts() {
   // One ambient ghost every 14–22 s, forever, starting soon:
   // the first one shows up 2–4 s after the page loads.
+  // On a small screen the ambient ghosts wait while a tale is being
+  // typed, so the text gets the GPU all to itself.
   const next = () => {
-    spawnGhost();
+    if (!typingActive || window.innerWidth >= 600) spawnGhost();
     setTimeout(next, 14000 + Math.random() * 8000);
   };
   setTimeout(next, 2000 + Math.random() * 2000);
@@ -453,7 +655,8 @@ function scheduleGhosts() {
 // one after another ("pum, pum, pum"), cross the screen and fade out.
 // Jaraod loved the single ghost and asked for MANY little ones.
 function spawnBurst() {
-  const count = 3 + Math.floor(Math.random() * 4); // 3–6 per burst
+  // 3–6 per burst on a big screen, exactly 3 on a small one.
+  const count = window.innerWidth < 600 ? 3 : 3 + Math.floor(Math.random() * 4);
   for (let i = 0; i < count; i++) {
     // About a third of each burst peeks in from an edge or a corner
     // instead of flying across — they pop up, peek, and slip away.
@@ -463,8 +666,11 @@ function spawnBurst() {
 }
 
 function scheduleBursts() {
+  // Bursts wait while a tale is being typed on a small screen, same
+  // as the ambient ghosts. (The scream bursts are NOT gated: they
+  // are fired directly by fireScream, not by this timer.)
   const next = () => {
-    spawnBurst();
+    if (!typingActive || window.innerWidth >= 600) spawnBurst();
     setTimeout(next, 10000 + Math.random() * 6000);
   };
   setTimeout(next, 5000 + Math.random() * 3000);
@@ -607,6 +813,8 @@ async function shareStory() {
       })
     });
     if (!res.ok) throw new Error("share failed");
+    state.shared = true;
+    saveProgress();
     $("share-status").textContent = "Your tale is on the wall. The next reader thanks you… probably.";
     $("share-status").hidden = false;
     loadGallery();
@@ -622,6 +830,12 @@ async function shareStory() {
 // Every tap re-primes the scream audio (muted loop): priming is
 // idempotent and safe, so a dead loop restarts on the next tap.
 document.addEventListener("pointerdown", primeScreamAudio);
+
+// The name is saved as it is typed, so a reload never eats it.
+$("hero-name").addEventListener("input", () => {
+  state.name = $("hero-name").value.trim() || "Alex";
+  saveProgress();
+});
 
 $("story-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -648,15 +862,19 @@ $("stop-btn").addEventListener("click", stopReading);
 $("thunder-btn").addEventListener("click", playThunder);
 $("share-btn").addEventListener("click", shareStory);
 $("refresh-gallery").addEventListener("click", loadGallery);
-$("again-btn").addEventListener("click", () => { cancelScreams(); stopReading(); show("setup-view"); });
-$("back-btn").addEventListener("click", () => { cancelScreams(); stopReading(); show("setup-view"); });
+$("again-btn").addEventListener("click", () => { cancelScreams(); stopReading(); clearStoryProgress(); show("setup-view"); });
+$("back-btn").addEventListener("click", () => { cancelScreams(); stopReading(); clearStoryProgress(); show("setup-view"); });
+
+// Last-chance save: if the phone kills the tab or the page reloads,
+// the picks and the tale are already stored.
+window.addEventListener("beforeunload", saveProgress);
 
 /* ---------- embers: rising sparks over the page ---------- */
 
 function spawnEmbers() {
   const layer = $("embers");
   if (!layer) return;
-  const count = window.innerWidth < 600 ? 8 : 16;
+  const count = window.innerWidth < 600 ? 5 : 16;
   for (let i = 0; i < count; i++) {
     const ember = document.createElement("span");
     ember.className = "ember";
@@ -681,5 +899,5 @@ if ("speechSynthesis" in window) {
 spawnEmbers();
 scheduleGhosts();
 scheduleBursts();
-loadOptions();
+loadOptions().then(restoreProgress);
 loadGallery();
