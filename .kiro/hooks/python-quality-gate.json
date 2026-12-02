@@ -1,0 +1,1 @@
+{"command":"python -m black app tests 2>/dev/null || true; python -m pytest tests/ -q","description":"After any Python file is saved, format it and run the fast engine tests so a broken story never reaches the reader.","enabled":true,"events":[{"filePattern":"**/*.py","type":"fileSaved"}],"name":"python-quality-gate"}
