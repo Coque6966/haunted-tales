@@ -222,7 +222,15 @@ def build_story(name, place, monster, fear, choices):
     "confront"/"escape". The returned dict reveals the beats up to the
     next choice, or the ending when both choices are made.
     """
-    name = (name or "Alex").strip() or "Alex"
+    # No default hero name, ever: summoning is blocked in the UI until
+    # a name is typed, and the API rejects an empty one (422). A missing
+    # name must never silently become somebody else's name in the story
+    # or the gallery (that is how a factory-default name leaked into
+    # the public gallery). Reject here too so a direct engine caller
+    # can never get a story for an unnamed hero.
+    if not name or not str(name).strip():
+        raise ValueError("a hero name is required")
+    name = name.strip()
     if len(name) > 40:
         name = name[:40]
     if place not in PLACES:
