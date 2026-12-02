@@ -549,13 +549,8 @@ footer a { color: var(--ember-soft); }
   pointer-events: none;
   opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
-  animation: grain-shift 0.9s steps(3) infinite;
-}
-@keyframes grain-shift {
-  0% { transform: translate(0, 0); }
-  33% { transform: translate(-18px, 12px); }
-  66% { transform: translate(14px, -16px); }
-  100% { transform: translate(0, 0); }
+  /* Static texture on purpose: the old version animated this full-screen
+     layer every 0.3 s, forcing a repaint of the whole page on phones. */
 }
 
 header, main, footer { position: relative; z-index: 2; }
@@ -573,23 +568,26 @@ header, main, footer { position: relative; z-index: 2; }
 
 /* ---------- flying ghosts + the scream flash ----------
    Ghosts are pure CSS/SVG (no images): a sheet ghost with glowing red
-   eyes, drifting across the sky band (top ~35% of the screen) BEHIND
-   the panels (z-index 1, content is z-index 2), so they never cover
-   the summon button or the story text. pointer-events: none everywhere. */
+   eyes, drifting across the screen IN FRONT of the panels (z-index 65,
+   panels sit at z-index 2) so they are OBVIOUS on the phone — the
+   previous version hid them behind the panels and nobody could see
+   them. They never block anything: pointer-events: none on the layer
+   AND on every ghost, so buttons and text always stay tappable. */
 
 #ghosts {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 65;
   overflow: hidden;
   pointer-events: none;
 }
 .ghost {
   position: absolute;
+  pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 120'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='1' stop-color='%23cfc8e0' stop-opacity='0.85'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M50 4C29 4 15 21 15 42L15 94Q18.5 88 22 94Q25.5 100 29 94Q32.5 88 36 94Q39.5 100 43 94Q46.5 88 50 94Q53.5 100 57 94Q60.5 88 64 94Q67.5 100 71 94Q74.5 88 78 94Q81.5 100 85 94L85 42C85 21 71 4 50 4Z'/%3E%3Cellipse cx='36' cy='46' rx='6.5' ry='9' fill='%23ff2233'/%3E%3Cellipse cx='64' cy='46' rx='6.5' ry='9' fill='%23ff2233'/%3E%3Cellipse cx='50' cy='68' rx='7' ry='10' fill='%23150508'/%3E%3C/svg%3E");
   background-size: contain;
   background-repeat: no-repeat;
-  filter: drop-shadow(0 0 12px rgba(255, 42, 60, 0.55)) drop-shadow(0 0 30px rgba(255, 42, 60, 0.25));
+  filter: drop-shadow(0 0 16px rgba(255, 42, 60, 0.85)) drop-shadow(0 0 42px rgba(255, 42, 60, 0.4));
   opacity: 0;
   animation: ghost-fly-ltr linear forwards;
   will-change: transform, opacity;
@@ -600,16 +598,16 @@ header, main, footer { position: relative; z-index: 2; }
 }
 @keyframes ghost-fly-ltr {
   0% { transform: translate(-12vw, 0); opacity: 0; }
-  8% { opacity: 0.85; }
-  50% { transform: translate(50vw, -18px); opacity: 0.85; }
-  92% { opacity: 0.85; }
+  8% { opacity: 0.95; }
+  50% { transform: translate(50vw, -18px); opacity: 0.95; }
+  92% { opacity: 0.95; }
   100% { transform: translate(112vw, 6px); opacity: 0; }
 }
 @keyframes ghost-fly-rtl {
   0% { transform: translate(112vw, 0) scaleX(-1); opacity: 0; }
-  8% { opacity: 0.85; }
-  50% { transform: translate(50vw, -18px) scaleX(-1); opacity: 0.85; }
-  92% { opacity: 0.85; }
+  8% { opacity: 0.95; }
+  50% { transform: translate(50vw, -18px) scaleX(-1); opacity: 0.95; }
+  92% { opacity: 0.95; }
   100% { transform: translate(-12vw, 6px) scaleX(-1); opacity: 0; }
 }
 
@@ -633,6 +631,25 @@ header, main, footer { position: relative; z-index: 2; }
   .panel { padding: 22px; margin-top: 18px; border-radius: 20px; }
   .story-text p { font-size: 18px; }
   .summon-btn { font-size: 16px; letter-spacing: 2px; }
+
+  /* --- phone performance: the page lagged on a mid-range phone.
+     backdrop-filter blur is the most expensive paint on mobile GPUs,
+     so on small screens the glass costs half the blur, the fog loses
+     a layer, the portal loses a drop-shadow, and the box-shadow /
+     text-shadow pulse animations (which repaint every frame) stop. --- */
+  .panel {
+    -webkit-backdrop-filter: blur(8px) saturate(130%);
+    backdrop-filter: blur(8px) saturate(130%);
+  }
+  .pick, .ghost-btn, .choice-box, .gallery-card {
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+  .fog { height: 300px; }
+  .fog-three { display: none; }
+  .portal-ring { filter: drop-shadow(0 0 16px rgba(255, 122, 26, 0.45)); }
+  .portal-core::before { filter: blur(3px); }
+  .summon-btn, .pick.selected, .ending-label { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -365,18 +365,22 @@ function playThunder() {
 }
 
 /* ---------- flying ghosts + the sudden scream ----------
-   Ghosts drift across the sky band (top ~35% of the screen) BEHIND the
-   panels, so they never cover the summon button or the story text.
-   The scream is a REAL recorded scream — the Wilhelm scream, CC0
-   public domain (static/scream.mp3). Browsers only allow sound after
-   a user gesture, so the audio element is unlocked on the Summon click
-   and the scream fires ONCE per story, 3–8 s later, out of nowhere,
-   together with one big ghost crossing and a short red flash. If the
-   audio fails to load or play, the visual scare still happens and the
-   page never breaks. */
+   Ghosts drift across the screen IN FRONT of the panels (z-index 65,
+   pointer-events: none on the layer and on every ghost) so they are
+   OBVIOUS on the phone — the first version hid them behind the panels
+   and nobody could see them. The scream is a REAL recorded scream —
+   the Wilhelm scream, CC0 public domain (static/scream.mp3), amplified
+   so it is clearly heard on a phone speaker. Browsers only allow sound
+   after a user gesture, so the audio is primed on the FIRST tap
+   anywhere on the page (not just on Summon) and the scream fires ONCE
+   per story, 3–8 s after the summon, out of nowhere, together with one
+   big ghost crossing and a short red flash. If the audio fails to load
+   or play, the visual scare still happens and the page never breaks. */
 
 let screamTimer = null;
 let screamUsed = false;
+let screamUnlocked = false;
+let screamUnlockPromise = null;
 
 function spawnGhost(options) {
   const big = options && options.big;
@@ -386,12 +390,14 @@ function spawnGhost(options) {
   const ghost = document.createElement("span");
   ghost.className = "ghost" + (big ? " ghost-scream" : "");
   const small = window.innerWidth < 600;
-  const min = small ? 56 : 64;
-  const max = small ? 84 : 120;
-  const size = big ? Math.round(max * 1.6) : Math.round(min + Math.random() * (max - min));
+  // Big and obvious on the phone: 100–160 px (was 56–84 px).
+  const min = small ? 100 : 110;
+  const max = small ? 160 : 190;
+  const size = big ? Math.round(Math.min(max * 1.5, 260)) : Math.round(min + Math.random() * (max - min));
   ghost.style.width = size + "px";
   ghost.style.height = Math.round(size * 1.2) + "px";
-  ghost.style.top = (big ? 10 + Math.random() * 18 : 5 + Math.random() * 30).toFixed(1) + "%";
+  // Wide band (5–50% of the screen) so they cross OVER the panels too.
+  ghost.style.top = (big ? 8 + Math.random() * 22 : 5 + Math.random() * 45).toFixed(1) + "%";
   const rtl = Math.random() < 0.35;
   const dur = big ? 5 + Math.random() : 9 + Math.random() * 6;
   ghost.style.animationName = rtl ? "ghost-fly-rtl" : "ghost-fly-ltr";
@@ -401,25 +407,50 @@ function spawnGhost(options) {
 }
 
 function scheduleGhosts() {
-  // One ambient ghost every 14–22 s, forever, starting soon.
+  // One ambient ghost every 14–22 s, forever, starting soon:
+  // the first one shows up 2–4 s after the page loads.
   const next = () => {
     spawnGhost();
     setTimeout(next, 14000 + Math.random() * 8000);
   };
-  setTimeout(next, 4000 + Math.random() * 5000);
+  setTimeout(next, 2000 + Math.random() * 2000);
 }
 
-function unlockScreamAudio() {
-  // Prime the <audio> inside the user's click gesture so the delayed
-  // scream is allowed to play. Silent if anything fails.
+async function doUnlockScreamAudio() {
+  // Prime the <audio> inside a user gesture so the delayed scream is
+  // allowed to play. We WAIT for play() to resolve before pausing:
+  // pausing a still-pending play can leave mobile Chrome refusing the
+  // next play — that is why the scream stayed silent on some phones.
   try {
     const audio = $("scream-audio");
     if (!audio) return;
     const p = audio.play();
-    if (p && p.then) {
-      p.then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {});
-    }
+    if (p && p.then) await p;
+    audio.pause();
+    audio.currentTime = 0;
+    screamUnlocked = true;
   } catch (err) { /* sound is a garnish, not the meal */ }
+}
+
+function unlockScreamAudio() {
+  // One shared attempt: concurrent calls reuse the same promise
+  // instead of racing two play() calls on the same element.
+  if (screamUnlocked) return Promise.resolve();
+  if (!screamUnlockPromise) screamUnlockPromise = doUnlockScreamAudio();
+  return screamUnlockPromise;
+}
+
+function tryPlayScream(attempt) {
+  const audio = $("scream-audio");
+  if (!audio) return;
+  audio.currentTime = 0;
+  audio.volume = 1.0;
+  const p = audio.play();
+  if (p && p.catch) {
+    // If the browser still refuses (unlock lost), try once more a
+    // second later instead of giving up silently.
+    p.catch(() => { if (attempt < 1) setTimeout(() => tryPlayScream(attempt + 1), 1000); });
+  }
 }
 
 function playScream() {
@@ -433,15 +464,7 @@ function playScream() {
     setTimeout(() => flash.remove(), 750);
   } catch (err) { /* never break the page over a scare */ }
   spawnGhost({ big: true });
-  try {
-    const audio = $("scream-audio");
-    if (audio) {
-      audio.currentTime = 0;
-      audio.volume = 1.0;
-      const p = audio.play();
-      if (p && p.catch) p.catch(() => {});
-    }
-  } catch (err) { /* silent fallback: the visual scare already happened */ }
+  try { tryPlayScream(0); } catch (err) { /* silent fallback: the visual scare already happened */ }
 }
 
 function scheduleScream() {
@@ -519,6 +542,11 @@ async function shareStory() {
 
 /* ---------- wiring ---------- */
 
+// The very first tap anywhere on the page primes the scream audio:
+// mobile browsers only allow sound after a gesture, and waiting for
+// the Summon tap alone proved unreliable on some phones.
+document.addEventListener("pointerdown", unlockScreamAudio, { once: true });
+
 $("story-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const error = $("form-error");
@@ -552,7 +580,7 @@ $("back-btn").addEventListener("click", () => { cancelScream(); stopReading(); s
 function spawnEmbers() {
   const layer = $("embers");
   if (!layer) return;
-  const count = window.innerWidth < 600 ? 12 : 22;
+  const count = window.innerWidth < 600 ? 8 : 16;
   for (let i = 0; i < count; i++) {
     const ember = document.createElement("span");
     ember.className = "ember";
