@@ -566,10 +566,14 @@ function playThunder() {
    Ghosts drift across the screen IN FRONT of the panels (z-index 65,
    pointer-events: none on the layer and on every ghost) so they are
    OBVIOUS on the phone — the first version hid them behind the panels
-   and nobody could see them. The scream is a REAL recorded wail —
-   La Llorona, a woman's voice crying "¡Ay, mis hijos!" (static/
-   scream.mp3), from a Creative Commons video on YouTube, trimmed and
-   amplified so it is clearly heard on a phone speaker. Browsers only
+   and nobody could see them. The scream is a REAL recorded wail — a
+   wordless woman's cry (static/scream.mp3), the "Scream" sound effect
+   #523 from Mixkit (Mixkit free sound-effects license: free for
+   commercial and personal use, no attribution required —
+   https://mixkit.co/free-sound-effects/scream/), the loudest 2.5 s of
+   the wail, amplified so it is clearly heard on a phone speaker. It
+   says no words: no free source of a spoken "¡Ay, mis hijos!" existed,
+   so the wail is wordless by design. Browsers only
    let sound START inside a user gesture, so the audio is primed MUTED
    and LOOPING on the first tap anywhere on the page (muted play is
    always allowed) and the wail fires 3 TIMES per story — first sudden
