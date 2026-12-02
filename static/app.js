@@ -44,7 +44,8 @@ const FALLBACK_STORIES = [
 ];
 
 const state = {
-  name: "Alex",
+  name: "",   // EMPTY until the visitor types a name: there is no
+              // default hero. Only a typed name may be saved/shared.
   place: null,
   monster: null,
   fear: 2,
@@ -87,9 +88,18 @@ function show(viewId) {
    localStorage can be unavailable (private mode): every access is
    wrapped in try/catch, so the page still works, just without saving. */
 
-const SAVE_KEY = "haunted-tales-v1";
+const SAVE_KEY = "haunted-tales-v2";
+// v2: the v1 save could hold the old factory-default hero name,
+// written before the visitor ever typed anything, so v1 saves are
+// deliberately never read again — only a name the visitor actually
+// typed is ever persisted under this key.
 
 function saveProgress() {
+  // This is also the beforeunload handler: it runs on every
+  // navigation/reload, so it must NEVER write a default name.
+  // state.name starts empty and is only ever set from the name the
+  // visitor typed (see the hero-name input handler); when it is
+  // empty, an empty string is saved, which restoreProgress ignores.
   try {
     const data = {
       name: state.name,
@@ -170,6 +180,7 @@ function restoreProgress() {
       renderChoice(story.choice);
     }
   }
+  updateSummonButton();
 }
 
 // Going back to the setup screen starts a fresh tale: keep the form
@@ -355,7 +366,9 @@ function renderEnding(ending) {
   $("choice-box").hidden = true;
   $("ending-title").textContent = ending;
   $("ending-box").hidden = false;
-  $("share-btn").disabled = false;
+  // Only a named hero can share: a tale summoned without a typed
+  // name must never reach the gallery (the server also rejects it).
+  $("share-btn").disabled = !state.name;
   $("share-status").hidden = true;
   saveProgress();
 }
@@ -396,6 +409,16 @@ function fallbackStory() {
 }
 
 async function summonStory() {
+  // Defense in depth: the form already blocks an empty name, but a
+  // story must never be summoned for an unnamed hero.
+  if (!state.name) {
+    const error = $("form-error");
+    error.textContent = "Type your name first — the story needs a hero.";
+    error.hidden = false;
+    updateSummonButton();
+    show("setup-view");
+    return;
+  }
   show("story-view");
   $("story-text").innerHTML = "";
   $("story-loading").hidden = false;
@@ -800,6 +823,13 @@ async function loadGallery() {
 async function shareStory() {
   const story = state.current;
   if (!story || !story.ending) return;
+  // Client gate (the server also rejects an empty hero with a 422):
+  // only the name the visitor actually typed may be shared.
+  if (!state.name) {
+    $("share-status").textContent = "Type your name first — only a named hero can join the gallery.";
+    $("share-status").hidden = false;
+    return;
+  }
   const btn = $("share-btn");
   btn.disabled = true;
   try {
@@ -825,7 +855,7 @@ async function shareStory() {
   } catch (err) {
     $("share-status").textContent = "The gallery door would not open. Your story is safe here — try sharing again in a moment.";
     $("share-status").hidden = false;
-    btn.disabled = false;
+    btn.disabled = !state.name;
   }
 }
 
@@ -835,9 +865,22 @@ async function shareStory() {
 // idempotent and safe, so a dead loop restarts on the next tap.
 document.addEventListener("pointerdown", primeScreamAudio);
 
-// The name is saved as it is typed, so a reload never eats it.
+// The Summon button stays disabled until the visitor types a name:
+// no name, no story. The hint next to it says so in plain words.
+function updateSummonButton() {
+  const btn = $("summon-btn");
+  const hint = $("name-hint");
+  const hasName = !!state.name;
+  if (btn) btn.disabled = !hasName;
+  if (hint) hint.hidden = hasName;
+}
+
+// The name is saved as it is typed, so a reload never eats it —
+// and only what was typed: an empty field saves an empty name,
+// never a made-up default hero.
 $("hero-name").addEventListener("input", () => {
-  state.name = $("hero-name").value.trim() || "Alex";
+  state.name = $("hero-name").value.trim();
+  updateSummonButton();
   saveProgress();
 });
 
@@ -869,8 +912,13 @@ $("refresh-gallery").addEventListener("click", loadGallery);
 $("again-btn").addEventListener("click", () => { cancelScreams(); stopReading(); clearStoryProgress(); show("setup-view"); });
 $("back-btn").addEventListener("click", () => { cancelScreams(); stopReading(); clearStoryProgress(); show("setup-view"); });
 
+// The button starts disabled (see index.html) until a name is typed.
+updateSummonButton();
+
 // Last-chance save: if the phone kills the tab or the page reloads,
-// the picks and the tale are already stored.
+// the picks and the tale are already stored. saveProgress only ever
+// writes the name the visitor typed — an empty name stays empty,
+// so navigating away can never resurrect a default hero.
 window.addEventListener("beforeunload", saveProgress);
 
 /* ---------- embers: rising sparks over the page ---------- */
