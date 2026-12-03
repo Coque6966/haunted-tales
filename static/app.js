@@ -865,14 +865,16 @@ async function shareStory() {
 // idempotent and safe, so a dead loop restarts on the next tap.
 document.addEventListener("pointerdown", primeScreamAudio);
 
-// The Summon button stays disabled until the visitor types a name:
-// no name, no story. The hint next to it says so in plain words.
+// Reverted 3 Dec on Jaraod's order ("regresa, como estaba"):
+// the Summon button is ALWAYS tappable, like the earlier version
+// that worked. Tapping it without a name shows the error under the
+// form (the submit handler below), instead of the button sitting
+// greyed-out and dead so a tap does nothing.
 function updateSummonButton() {
   const btn = $("summon-btn");
+  if (btn) btn.disabled = false;
   const hint = $("name-hint");
-  const hasName = !!state.name;
-  if (btn) btn.disabled = !hasName;
-  if (hint) hint.hidden = hasName;
+  if (hint) hint.hidden = true;
 }
 
 // The name is saved as it is typed, so a reload never eats it —
@@ -912,7 +914,8 @@ $("refresh-gallery").addEventListener("click", loadGallery);
 $("again-btn").addEventListener("click", () => { cancelScreams(); stopReading(); clearStoryProgress(); show("setup-view"); });
 $("back-btn").addEventListener("click", () => { cancelScreams(); stopReading(); clearStoryProgress(); show("setup-view"); });
 
-// The button starts disabled (see index.html) until a name is typed.
+// The button is always enabled (reverted 3 Dec): tapping it without
+// a name shows the form error, like the earlier version that worked.
 updateSummonButton();
 
 // Last-chance save: if the phone kills the tab or the page reloads,
